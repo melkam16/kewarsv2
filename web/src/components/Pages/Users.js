@@ -38,6 +38,7 @@ import {
   VisibilityOff as VisibilityOffIcon,
   CheckCircle as EnableIcon,
   Block as DisableIcon,
+  Edit as EditIcon,
 } from "@mui/icons-material";
 
 import { AuthContext } from "../contexts/AuthContext";
@@ -48,24 +49,13 @@ const pageSize = 10;
 const AVAILABLE_ROLES = [
   { key: "admin", label: "Admin", color: "#991b1b", bg: "rgba(153,27,27,0.08)", icon: <AdminIcon fontSize="small" /> },
   { key: "analyst", label: "Analyst", color: "#2563eb", bg: "rgba(37,99,235,0.08)", icon: <AnalystIcon fontSize="small" /> },
+  { key: "data_entry", label: "Data Entry", color: "#7c3aed", bg: "rgba(124,58,237,0.08)", icon: null },
   { key: "user", label: "User", color: "#374151", bg: "rgba(55,65,81,0.08)", icon: null },
 ];
 
 /* ============================
    COLUMN DEFINITIONS
 ============================ */
-const referralColumns = [
-  { field: "id", headerName: "ID", hide: true },
-  { field: "name", headerName: "Name", width: 150 },
-  { field: "email", headerName: "Email", width: 220 },
-  { field: "phoneNumber", headerName: "Phone", width: 150 },
-  { field: "region", headerName: "Region", width: 120 },
-  { field: "zone", headerName: "Zone", width: 120 },
-  { field: "woreda", headerName: "Woreda", width: 120 },
-  { field: "other", headerName: "Additional", width: 150 },
-  { field: "referralStatus", headerName: "Status", width: 150 },
-];
-
 const buildUserColumns = (onViewRoles) => [
   { field: "id", headerName: "ID", hide: true },
   {
@@ -361,6 +351,8 @@ function AddUserDialog({ open, onClose, onSuccess }) {
                               ? "Full system access — manage users and all reports"
                               : roleDef.key === "analyst"
                               ? "Create, edit, verify, and publish incident reports"
+                              : roleDef.key === "data_entry"
+                              ? "Enter and update incident data"
                               : "Read-only access to published content"}
                           </Typography>
                         </Stack>
@@ -401,23 +393,134 @@ function AddUserDialog({ open, onClose, onSuccess }) {
 }
 
 /* ============================
+   EDIT USER DIALOG
+============================ */
+function EditUserDialog({ open, user, onClose, onSuccess }) {
+  const { token } = useContext(AuthContext);
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [selectedRoles, setSelectedRoles] = useState([]);
+  const [enabled, setEnabled] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (open && user) {
+      setName(user.name || "");
+      setEmail(user.email || "");
+      setPassword("");
+      setSelectedRoles(user.groups || []);
+      setEnabled(user.enabled ?? true);
+      setError("");
+    }
+  }, [open, user]);
+
+  const toggleRole = (role) => {
+    setSelectedRoles((prev) => prev.includes(role) ? prev.filter((r) => r !== role) : [...prev, role]);
+  };
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    if (!name.trim() || !email.trim()) {
+      setError("Name and email are required.");
+      return;
+    }
+    if (!selectedRoles.length) {
+      setError("Please assign at least one role.");
+      return;
+    }
+
+    setSaving(true);
+    setError("");
+    try {
+      const res = await fetch(`${API_BASE}/users/${user.id}`, {
+        method: "PUT",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ name: name.trim(), email: email.trim(), password, roles: selectedRoles, enabled }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to update user.");
+      onSuccess("User updated successfully!");
+    } catch (err) {
+      setError(err.message || "Network error. Please try again.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
+      <DialogTitle sx={{ fontWeight: 800 }}>Edit User</DialogTitle>
+      <form onSubmit={handleSubmit}>
+        <DialogContent dividers>
+          {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+          <Stack spacing={2.5}>
+            <TextField label="Full Name" value={name} onChange={(e) => setName(e.target.value)} fullWidth required size="small" />
+            <TextField label="Email Address" type="email" value={email} onChange={(e) => setEmail(e.target.value)} fullWidth required size="small" />
+            <TextField
+              label="New Password"
+              placeholder="Leave blank to keep the current password"
+              type={showPassword ? "text" : "password"}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              fullWidth
+              size="small"
+              InputProps={{
+                endAdornment: (
+                  <InputAdornment position="end">
+                    <IconButton onClick={() => setShowPassword((value) => !value)} edge="end" size="small">
+                      {showPassword ? <VisibilityOffIcon /> : <VisibilityIcon />}
+                    </IconButton>
+                  </InputAdornment>
+                ),
+              }}
+            />
+            <Box>
+              <FormLabel sx={{ fontWeight: 700, mb: 1, display: "block" }}>Roles</FormLabel>
+              <FormGroup>
+                {AVAILABLE_ROLES.map((roleDef) => (
+                  <FormControlLabel
+                    key={roleDef.key}
+                    control={<Checkbox checked={selectedRoles.includes(roleDef.key)} onChange={() => toggleRole(roleDef.key)} />}
+                    label={roleDef.label}
+                  />
+                ))}
+              </FormGroup>
+            </Box>
+            <FormControlLabel
+              control={<Checkbox checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />}
+              label={enabled ? "Account Active" : "Account Disabled"}
+            />
+          </Stack>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, py: 2 }}>
+          <Button onClick={onClose} disabled={saving}>Cancel</Button>
+          <Button type="submit" variant="contained" disabled={saving} startIcon={saving ? <CircularProgress size={16} /> : <EditIcon />}>
+            {saving ? "Saving..." : "Save Changes"}
+          </Button>
+        </DialogActions>
+      </form>
+    </Dialog>
+  );
+}
+
+/* ============================
    MAIN USERS COMPONENT
 ============================ */
 function Users() {
   const { token } = useContext(AuthContext);
 
-  const [tab, setTab] = useState("1");
+  const [tab, setTab] = useState("2");
   const [users, setUsers] = useState([]);
-  const [referrals, setReferrals] = useState([]);
   const [page, setPage] = useState(0);
   const [rowCount, setRowCount] = useState(0);
   const [searchQuery, setSearchQuery] = useState("");
 
   const [loading, setLoading] = useState(false);
-  const [loadingReferral, setLoadingReferral] = useState(false);
 
   const [userSelect, setUserSelection] = useState([]);
-  const [referralSelect, setReferralSelection] = useState([]);
 
   const [showSnackbar, setShowSnackbar] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
@@ -429,6 +532,7 @@ function Users() {
   const [actionOnConfirm, setActionOnConfirm] = useState(null);
 
   const [openAddUser, setOpenAddUser] = useState(false);
+  const [openEditUser, setOpenEditUser] = useState(false);
 
   /* ========================
      API CALLS
@@ -453,48 +557,6 @@ function Users() {
     } finally {
       setLoading(false);
     }
-  };
-
-  const getReferrals = async () => {
-    setLoadingReferral(true);
-    try {
-      const res = await fetch(`${API_BASE}/referrals?status=pending`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = await res.json();
-      setReferrals(data || []);
-    } catch (err) {
-      console.error("Error fetching referrals:", err);
-    } finally {
-      setLoadingReferral(false);
-    }
-  };
-
-  const updateReferral = async (action) => {
-    const [id] = referralSelect;
-    if (!id) return;
-    await fetch(`${API_BASE}/referrals/${id}`, {
-      method: "PUT",
-      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ action }),
-    });
-    notify(`Referral ${action}d successfully`, true);
-    getReferrals();
-  };
-
-  const addRemoveRole = async (role) => {
-    const [userId] = userSelect;
-    if (!userId) return;
-    const user = users.find((u) => u.id === userId);
-    if (!user) return;
-    const method = user.groups.includes(role) ? "DELETE" : "POST";
-    await fetch(`${API_BASE}/users/${userId}/roles`, {
-      method,
-      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ role }),
-    });
-    notify(`Role "${role}" ${method === "DELETE" ? "removed" : "added"} successfully`, true);
-    getUsers(page);
   };
 
   const enableDisableUser = async () => {
@@ -550,7 +612,6 @@ function Users() {
   useEffect(() => {
     if (token) {
       getUsers();
-      getReferrals();
     }
   }, [token]);
 
@@ -568,7 +629,7 @@ function Users() {
           Users Management
         </Typography>
         <Typography variant="body2" color="text.secondary">
-          Manage staff accounts, referrals, and assign system roles.
+          Manage staff accounts, edit details, assign roles, and activate or deactivate access.
         </Typography>
       </Box>
 
@@ -601,6 +662,18 @@ function Users() {
         }}
       />
 
+      {/* Edit User Dialog */}
+      <EditUserDialog
+        open={openEditUser}
+        user={selectedUser}
+        onClose={() => setOpenEditUser(false)}
+        onSuccess={(msg) => {
+          setOpenEditUser(false);
+          notify(msg, true);
+          getUsers(page);
+        }}
+      />
+
       <Paper sx={{ borderRadius: 3, border: "1px solid #e5e7eb", overflow: "hidden" }}>
         <TabContext value={tab}>
           <Box sx={{ borderBottom: "1px solid #e5e7eb", px: 3, bgcolor: "#ffffff" }}>
@@ -613,44 +686,9 @@ function Users() {
                 "& .MuiTabs-indicator": { bgcolor: "#2563eb", height: 3 },
               }}
             >
-              <Tab label="Referrals" value="1" />
               <Tab label={`Staff Users (${rowCount})`} value="2" />
             </Tabs>
           </Box>
-
-          {/* REFERRALS TAB */}
-          <TabPanel value="1" sx={{ p: 3 }}>
-            <Stack direction="row" spacing={2} justifyContent="flex-end" mb={2}>
-              <Button
-                variant="contained"
-                onClick={() => showConfirmation("Approve Referral?", "Are you sure you want to approve this referral?", () => updateReferral("approve"))}
-                disabled={!referralSelect.length}
-                sx={{ bgcolor: "#059669", "&:hover": { bgcolor: "#047857" }, fontWeight: 700 }}
-              >
-                Approve
-              </Button>
-              <Button
-                variant="outlined"
-                color="warning"
-                onClick={() => showConfirmation("Reject Referral?", "Are you sure you want to reject this referral?", () => updateReferral("reject"))}
-                disabled={!referralSelect.length}
-                sx={{ fontWeight: 700 }}
-              >
-                Reject
-              </Button>
-            </Stack>
-
-            <DataGrid
-              autoHeight
-              rows={referrals}
-              columns={referralColumns}
-              loading={loadingReferral}
-              pageSize={10}
-              rowsPerPageOptions={[10]}
-              onRowSelectionModelChange={setReferralSelection}
-              sx={{ border: "1px solid #e5e7eb", borderRadius: 2 }}
-            />
-          </TabPanel>
 
           {/* USERS TAB */}
           <TabPanel value="2" sx={{ p: 3 }}>
@@ -688,6 +726,17 @@ function Users() {
                   }}
                 >
                   Add User
+                </Button>
+
+                {/* Edit User */}
+                <Button
+                  variant="outlined"
+                  startIcon={<EditIcon />}
+                  onClick={() => setOpenEditUser(true)}
+                  disabled={!selectedUser}
+                  sx={{ fontWeight: 700 }}
+                >
+                  Edit User
                 </Button>
 
                 <Divider orientation="vertical" flexItem sx={{ borderColor: "#e5e7eb" }} />
@@ -855,7 +904,11 @@ function Users() {
                 getUsers(newPage);
               }}
               loading={loading}
-              onRowSelectionModelChange={setUserSelection}
+              onRowSelectionModelChange={(selection) => {
+                const selected = Array.isArray(selection) ? selection : Array.from(selection?.ids || []);
+                setUserSelection(selected);
+              }}
+              onRowClick={(params) => setUserSelection([params.row.id])}
               sx={{
                 border: "1px solid #e5e7eb",
                 borderRadius: 2,

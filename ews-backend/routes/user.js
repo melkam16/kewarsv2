@@ -173,25 +173,82 @@ PUT /api/users/:id
 */
 router.put("/:id", async (req, res) => {
     const { id } = req.params;
-    const { action } = req.body;
+    const { action, name, email, password, roles, enabled } = req.body;
 
     try {
-        if (action === "disable") {
-            await prisma.users.update({
-                where: { id },
-                data: { enabled: false },
-            });
-        } else if (action === "enable") {
-            await prisma.users.update({
-                where: { id },
-                data: { enabled: true },
-            });
+        const existing = await prisma.users.findUnique({
+            where: { id },
+            include: { user_roles: true },
+        });
+        if (!existing) {
+            return res.status(404).json({ error: "User not found" });
         }
 
-        res.json({ message: "User updated" });
+        if (action === "disable" || action === "enable") {
+            await prisma.users.update({
+                where: { id },
+                data: { enabled: action === "enable" },
+            });
+            return res.json({ message: `User ${action}d successfully` });
+        }
+
+        if (email && email !== existing.email) {
+            const emailOwner = await prisma.users.findUnique({ where: { email } });
+            if (emailOwner) {
+                return res.status(400).json({ error: "A user with this email already exists" });
+            }
+        }
+
+        const updateData = {};
+        if (typeof name === "string" && name.trim()) updateData.name = name.trim();
+        if (typeof email === "string" && email.trim()) updateData.email = email.trim();
+        if (typeof enabled === "boolean") updateData.enabled = enabled;
+        if (typeof password === "string" && password.trim()) {
+            updateData.password = await bcrypt.hash(password, 10);
+        }
+
+        if (Array.isArray(roles)) {
+            updateData.role = roles[0] || existing.role;
+        }
+
+        const updated = await prisma.users.update({
+            where: { id },
+            data: updateData,
+            include: { user_roles: true },
+        });
+
+        if (Array.isArray(roles)) {
+            await prisma.user_roles.deleteMany({ where: { user_id: id } });
+            if (roles.length) {
+                await prisma.user_roles.createMany({
+                    data: roles.map((role) => ({ user_id: id, role })),
+                    skipDuplicates: true,
+                });
+            }
+        }
+
+        const finalUser = await prisma.users.findUnique({
+            where: { id },
+            include: { user_roles: true },
+        });
+
+        res.json({
+            message: "User updated successfully",
+            user: {
+                id: finalUser.id,
+                name: finalUser.name,
+                email: finalUser.email,
+                phone: finalUser.phone || "",
+                enabled: finalUser.enabled ?? true,
+                groups: finalUser.user_roles.map((r) => r.role),
+            },
+        });
     } catch (err) {
-        console.error(err);
-        res.status(500).json({ message: "Server error" });
+        console.error("Update user error:", err);
+        if (err?.code === "P2002") {
+            return res.status(400).json({ error: "A user with this email already exists" });
+        }
+        res.status(500).json({ error: err?.message || "Server error updating user" });
     }
 });
 

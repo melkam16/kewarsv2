@@ -204,7 +204,8 @@ app.post("/api/login", async (req, res, next) => {
         }
 
         const user = await prisma.users.findUnique({
-            where: { email }
+            where: { email },
+            include: { user_roles: true }
         });
 
         if (!user) {
@@ -221,11 +222,16 @@ app.post("/api/login", async (req, res, next) => {
             });
         }
 
+        const roles = user.user_roles?.length
+            ? user.user_roles.map((role) => role.role)
+            : (user.role ? [user.role] : []);
+
         // Create JWT token
         const token = jwt.sign(
             {
                 id: user.id,
-                role: user.role
+                role: user.role,
+                roles
             },
             JWT_SECRET,
             { expiresIn: "1d" }
@@ -238,7 +244,8 @@ app.post("/api/login", async (req, res, next) => {
                 id: user.id,
                 name: user.name,
                 email: user.email,
-                role: user.role
+                role: user.role,
+                roles
             }
         });
 
@@ -653,6 +660,61 @@ if (process.env.USE_IN_MEMORY_API === 'true') {
             console.error("Mock student status error", err);
             return res.status(500).json({ error: "Update failed" });
         }
+    });
+
+    // ---------------- TRANSLATE REPORT FIELDS ----------------
+    // POST /api/reports/translate - translate Amharic text to English
+    app.post("/api/reports/translate", requireAuth, async (req, res) => {
+        const { title = "", description = "" } = req.body || {};
+        if (!title.trim() && !description.trim()) {
+            return res.status(400).json({ error: "Missing Amharic title or description" });
+        }
+
+        const hasAmharicText = (text) => /[\u1200-\u137F]/.test(text || "");
+
+        const googleTranslate = async (text, source = "am") => {
+            const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${source}&tl=en&dt=t&q=${encodeURIComponent(text)}`;
+            const response = await fetch(url);
+            if (!response.ok) throw new Error(`Google translation returned ${response.status}`);
+            const data = await response.json();
+            return data?.[0] ? data[0].map((segment) => segment[0]).join("") : "";
+        };
+
+        const fallbackTranslate = async (text) => {
+            const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=am|en`;
+            const response = await fetch(url);
+            if (!response.ok) throw new Error(`Fallback translation returned ${response.status}`);
+            const data = await response.json();
+            return data?.responseData?.translatedText || "";
+        };
+
+        const translateText = async (text) => {
+            if (!text?.trim()) return "";
+            try {
+                let translated = await googleTranslate(text, "am");
+                if (!translated || (hasAmharicText(translated) && translated.trim() === text.trim())) {
+                    translated = await googleTranslate(text, "auto");
+                }
+                if (hasAmharicText(translated)) {
+                    translated = await fallbackTranslate(text);
+                }
+                return translated || text;
+            } catch (err) {
+                console.error("Mock auto-translation failed:", err);
+                try {
+                    return await fallbackTranslate(text) || text;
+                } catch (fallbackError) {
+                    console.error("Mock fallback translation failed:", fallbackError);
+                    return text;
+                }
+            }
+        };
+
+        const [titleEn, descriptionEn] = await Promise.all([
+            translateText(title),
+            translateText(description)
+        ]);
+        res.json({ titleEn, descriptionEn });
     });
 
     // health endpoint specific to mock API

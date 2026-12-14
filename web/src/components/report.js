@@ -17,6 +17,7 @@ import {
   Typography,
   Snackbar,
   Alert,
+  Button,
 } from '@mui/material';
 import {
   LocalizationProvider,
@@ -61,6 +62,7 @@ function Report({ report, readOnly, onChange, hideReportDate = false }) {
   const { token } = useContext(AuthContext);
   const [localFiles, setLocalFiles] = React.useState([]);
   const [outcome, setOutcome] = React.useState({ show: false, message: "", type: "success" });
+  const [isTranslating, setIsTranslating] = React.useState(false);
 
   React.useEffect(() => {
     if (report?.mediaFiles) {
@@ -241,7 +243,58 @@ function Report({ report, readOnly, onChange, hideReportDate = false }) {
   const gpsChanged = (e) => {
     fieldChanged(e);
   }
-  
+
+  const handleTranslateToEnglish = async () => {
+    if (!report?.title?.trim() && !report?.description?.trim()) {
+      setOutcome({ show: true, message: "Enter an Amharic title or description before translating.", type: "warning" });
+      return;
+    }
+
+    setIsTranslating(true);
+    try {
+      const res = await fetch(`${API_BASE}/reports/translate`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          title: report.title || "",
+          description: report.description || ""
+        })
+      });
+
+      if (!res.ok) {
+        const error = await res.json().catch(() => ({}));
+        throw new Error(error.error || "Translation failed");
+      }
+
+      const translated = await res.json();
+      const updatedReport = {
+        ...report,
+        titleEn: translated.titleEn || "",
+        descriptionEn: translated.descriptionEn || ""
+      };
+      setEdited(true);
+      onChange(updatedReport);
+
+      const hasAmharicText = (text) => /[\u1200-\u137F]/.test(text || "");
+      const stillAmharic = hasAmharicText(translated.titleEn) || hasAmharicText(translated.descriptionEn);
+
+      setOutcome({
+        show: true,
+        message: stillAmharic
+          ? "Translation service could not fully translate this text. Please review or edit the English fields."
+          : "Amharic report translated to English.",
+        type: stillAmharic ? "warning" : "success"
+      });
+    } catch (err) {
+      setOutcome({ show: true, message: err.message || "Failed to translate report.", type: "error" });
+    } finally {
+      setIsTranslating(false);
+    }
+  };
+
   return (
     <React.Fragment>
       {report ? (
@@ -365,6 +418,16 @@ function Report({ report, readOnly, onChange, hideReportDate = false }) {
                   rows={4} 
                   placeholder="Enter English translation of the description..."
                 />
+                <Button
+                  variant="contained"
+                  color="primary"
+                  onClick={handleTranslateToEnglish}
+                  disabled={readOnly || isTranslating || (!report?.title?.trim() && !report?.description?.trim())}
+                  startIcon={isTranslating ? <CircularProgress size={18} color="inherit" /> : null}
+                  sx={{ alignSelf: 'flex-start', textTransform: 'none' }}
+                >
+                  {isTranslating ? 'Translating...' : 'Translate Amharic to English'}
+                </Button>
               </Stack>
             </AccordionDetails>
           </Accordion>

@@ -132,6 +132,11 @@ export function ReportDetail({ id: idProp, readOnly, onClose }) {
         }),
       });
 
+      if (!res.ok) {
+        const error = await res.json().catch(() => ({}));
+        throw new Error(error.error || error.message || "Failed to publish report");
+      }
+
       const updated = await res.json();
       setReport(updated);
 
@@ -148,7 +153,7 @@ export function ReportDetail({ id: idProp, readOnly, onClose }) {
     } catch (err) {
       setOutcome({
         show: true,
-        message: "Error publishing report",
+        message: err.message || "Error publishing report",
         type: "error",
       });
     }
@@ -289,7 +294,6 @@ export function ReportDetail({ id: idProp, readOnly, onClose }) {
                   <Button
                     variant="contained"
                     color="success"
-                    disabled={!isValid}
                     onClick={publishReport}
                   >
                     Publish

@@ -40,7 +40,10 @@ const Login = () => {
         try {
             const response = await axios.post('/login', { email, password });
             login(response.data.token); // update context and store token
-            navigate('/'); // redirect to dashboard
+            const roles = response.data.user?.roles || [response.data.user?.role].filter(Boolean);
+            navigate(roles.includes('data_entry') && !roles.includes('analyst') && !roles.includes('admin')
+                ? '/reports/create'
+                : '/'); // redirect to dashboard
         } catch (err) {
             setError(err.response?.data?.error || 'Login failed. Please check credentials.');
         } finally {
@@ -56,7 +59,10 @@ const Login = () => {
         axios.post('/login', { email: 'admin@kewars.org', password: 'adminpassword123' })
           .then((response) => {
              login(response.data.token);
-             navigate('/');
+             const roles = response.data.user?.roles || [response.data.user?.role].filter(Boolean);
+             navigate(roles.includes('data_entry') && !roles.includes('analyst') && !roles.includes('admin')
+               ? '/reports/create'
+               : '/');
           })
           .catch((err) => {
              setError(err.response?.data?.error || 'Quick login failed.');

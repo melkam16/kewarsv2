@@ -31,11 +31,12 @@ import kewarsLogo from "../../assets/logo.png";
 const drawerWidth = 260;
 
 const pages = [
-    { name: "Dashboard", path: "/", icon: <DashboardIcon /> },
-    { name: "Reports", path: "/reports", icon: <DescriptionIcon /> },
-    { name: "Report Generator", path: "/analytics", icon: <AssessmentIcon /> },
-    { name: "Users", path: "/users", role: "admin", icon: <PeopleIcon /> },
-    { name: "Help", path: "/help", icon: <HelpIcon /> },
+    { name: "Dashboard", path: "/", roles: ["analyst", "admin"], icon: <DashboardIcon /> },
+    { name: "Reports", path: "/reports", roles: ["analyst", "admin"], icon: <DescriptionIcon /> },
+    { name: "Create Report", path: "/reports/create", roles: ["analyst", "admin", "data_entry"], icon: <DescriptionIcon /> },
+    { name: "Report Generator", path: "/analytics", roles: ["analyst", "admin"], icon: <AssessmentIcon /> },
+    { name: "Users", path: "/users", roles: ["admin"], icon: <PeopleIcon /> },
+    { name: "Help", path: "/help", roles: ["analyst", "admin"], icon: <HelpIcon /> },
 ];
 
 export default function Layout() {
@@ -99,7 +100,7 @@ export default function Layout() {
             {/* Sidebar Navigation Items */}
             <List sx={{ flexGrow: 1, px: 0 }}>
                 {pages
-                    .filter((p) => !p.role || (userRoles && userRoles.includes(p.role)))
+                    .filter((p) => !p.roles || (userRoles && userRoles.some(role => p.roles.includes(role))))
                     .map((item) => {
                         const isSelected = location.pathname === item.path || (item.path !== "/" && location.pathname.startsWith(item.path));
                         return (

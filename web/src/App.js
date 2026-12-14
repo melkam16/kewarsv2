@@ -217,7 +217,7 @@ function AppContent() {
           <Route
             path="/reports/create"
             element={
-              <ProtectedCreateReport userRoles={userRoles} pathRoles="analyst,admin" />
+              <ProtectedCreateReport userRoles={userRoles} pathRoles="analyst,admin,data_entry" />
             }
           />
           <Route

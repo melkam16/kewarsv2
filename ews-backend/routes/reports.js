@@ -21,19 +21,51 @@ const isValidUuid = (str) => {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str);
 };
 
+function hasAmharicText(text) {
+  return /[\u1200-\u137F]/.test(text || "");
+}
+
+async function googleTranslate(text, sourceLanguage = "am") {
+  const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${sourceLanguage}&tl=en&dt=t&q=${encodeURIComponent(text)}`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Google translation returned ${res.status}`);
+  const data = await res.json();
+  if (!data?.[0]) return "";
+  return data[0].map(segment => segment[0]).join("");
+}
+
+async function fallbackTranslate(text) {
+  const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=am|en`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Fallback translation returned ${res.status}`);
+  const data = await res.json();
+  return data?.responseData?.translatedText || "";
+}
+
 async function translateText(text) {
-  if (!text) return "";
+  if (!text?.trim()) return "";
+
   try {
-    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=am&tl=en&dt=t&q=${encodeURIComponent(text)}`;
-    const res = await fetch(url);
-    const data = await res.json();
-    if (data && data[0]) {
-      return data[0].map(s => s[0]).join('');
+    let translated = await googleTranslate(text, "am");
+
+    if (!translated || (hasAmharicText(translated) && translated.trim() === text.trim())) {
+      translated = await googleTranslate(text, "auto");
     }
+
+    if (hasAmharicText(translated)) {
+      translated = await fallbackTranslate(text);
+    }
+
+    return translated || text;
   } catch (err) {
     console.error("Auto-translation failed:", err);
+    try {
+      return await fallbackTranslate(text) || text;
+    } catch (fallbackError) {
+      console.error("Fallback translation failed:", fallbackError);
+      return text;
+    }
   }
-  return text;
 }
 
 function addBlobBaseUrl(url) {
@@ -993,6 +1025,26 @@ router.post("/upload", authenticate(), express.raw({ type: '*/*', limit: '20mb' 
     } catch (err) {
         console.error("Vercel Blob Upload Error:", err);
         res.status(500).json({ error: "File upload failed", details: err.message });
+    }
+});
+
+// POST /api/reports/translate - Translate Amharic report text to English
+router.post("/translate", authenticate(), async (req, res) => {
+    const { title = "", description = "" } = req.body || {};
+
+    if (!title.trim() && !description.trim()) {
+        return res.status(400).json({ error: "Missing Amharic title or description" });
+    }
+
+    try {
+        const [titleEn, descriptionEn] = await Promise.all([
+            translateText(title),
+            translateText(description)
+        ]);
+        res.json({ titleEn, descriptionEn });
+    } catch (err) {
+        console.error("Translate Report Error:", err);
+        res.status(500).json({ error: "Failed to translate report" });
     }
 });
 
