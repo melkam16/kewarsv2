@@ -169,10 +169,14 @@ const IncidentMap = ({ results, onViewDetail }) => {
     }
   }, [map, results]);
 
-  return <div ref={ref} style={{ width: "100%", height: "100%", borderRadius: "12px" }} />;
+  return (
+    <div style={{ width: "100%", height: "100%", borderRadius: "12px", overflow: "hidden" }}>
+      <div ref={ref} style={{ width: "100%", height: "100%" }} />
+    </div>
+  );
 };
 
-const SearchResults = ({ results = [], token, userRoles }) => {
+const SearchResults = ({ results = [], mapResults = [], token, userRoles, onViewChange }) => {
   const history = useNavigate();
   const [isGridView, setIsGridView] = useState(true);
   const [activeTab, setActiveTab] = useState(0); // 0 for catalog list/grid, 1 for map
@@ -239,11 +243,49 @@ const SearchResults = ({ results = [], token, userRoles }) => {
     setCheckBoxStates({});
   };
 
+  const selectAllReports = () => {
+    const allIds = results.map((result) => result.reportId?.raw).filter(Boolean);
+    const allSelected = allIds.length > 0 && allIds.every((id) => selectedReports.includes(id));
+
+    if (allSelected) {
+      setSelectedReports([]);
+      setCheckBoxStates({});
+    } else {
+      const nextStates = {};
+      allIds.forEach((id) => { nextStates[id] = true; });
+      setCheckBoxStates(nextStates);
+      setSelectedReports(allIds);
+    }
+  };
+
+  const archiveSelectedReports = async () => {
+    if (selectedReports.length === 0) return;
+    if (!window.confirm(`Archive/delete ${selectedReports.length} selected report(s)? This action cannot be undone.`)) return;
+
+    try {
+      for (const reportId of selectedReports) {
+        const cleanId = reportId.replace("rep-", "");
+        const response = await fetch(`${API_BASE}/reports/${cleanId}`, {
+          method: "DELETE",
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!response.ok) {
+          const errorData = await response.json();
+          throw new Error(errorData.message || errorData.error || "Failed to archive selected reports");
+        }
+      }
+      clearSelections();
+      window.location.reload();
+    } catch (err) {
+      alert(`Error: ${err.message}`);
+    }
+  };
+
   // Color mapper helper for severity chip
   const getSeverityColor = (severity) => {
     const s = severity?.toLowerCase();
     if (s === "high") return "error";
-    if (s === "medium") return "warning";
+    if (s === "medium" ) return "warning";
     return "success";
   };
 
@@ -285,9 +327,44 @@ const SearchResults = ({ results = [], token, userRoles }) => {
                 </Button>
               </Stack>
 
+              <Stack direction="row" spacing={1} alignItems="center">
+                <Button
+                  variant="outlined"
+                  onClick={selectAllReports}
+                  disabled={results.length === 0}
+                  sx={{ borderRadius: "8px", fontWeight: 700, height: 36, textTransform: "none", borderColor: "#d1d5db", color: "#374151" }}
+                >
+                  Select All
+                </Button>
+                <Button
+                  variant="outlined"
+                  onClick={combineReports}
+                  disabled={selectedReports.length < 2}
+                  startIcon={<LayersIcon sx={{ fontSize: 16 }} />}
+                  sx={{ borderRadius: "8px", fontWeight: 700, height: 36, textTransform: "none", borderColor: "#d1d5db", color: "#374151" }}
+                >
+                  Combine Selected ({selectedReports.length})
+                </Button>
+                {isAdmin && (
+                  <Button
+                    variant="outlined"
+                    onClick={archiveSelectedReports}
+                    disabled={selectedReports.length === 0}
+                    sx={{ borderRadius: "8px", fontWeight: 700, height: 36, textTransform: "none", borderColor: "#d1d5db", color: "#991b1b" }}
+                  >
+                    Archive Selected
+                  </Button>
+                )}
+              </Stack>
+
               <Tabs 
                 value={activeTab} 
-                onChange={(e, newValue) => setActiveTab(newValue)}
+                onChange={(e, newValue) => {
+                  setActiveTab(newValue);
+                  if (onViewChange) {
+                    onViewChange(newValue);
+                  }
+                }}
                 sx={{
                   '& .MuiTabs-indicator': {
                     backgroundColor: '#2563eb',
@@ -322,11 +399,12 @@ const SearchResults = ({ results = [], token, userRoles }) => {
       )}
 
       {/* Interactive Incidents Map Overview Card */}
-      {activeTab === 1 && results.length > 0 && (
+      {activeTab === 1 && (mapResults.length > 0 || results.length > 0) && (
         <Box sx={{ width: "100%", height: "600px", mb: 3 }}>
           <Card 
             sx={{ 
               height: "100%", 
+              position: "relative",
               p: 0.5, 
               borderRadius: 4, 
               border: '1px solid #d1d5db', 
@@ -334,8 +412,50 @@ const SearchResults = ({ results = [], token, userRoles }) => {
             }}
           >
             <Wrapper apiKey={"AIzaSyAXk_dX6DI6jxcUdjpvKqGBiKIKjoQoMOs"}>
-              <IncidentMap results={results} onViewDetail={viewDetailClicked} />
+              <IncidentMap results={mapResults.length > 0 ? mapResults : results} onViewDetail={viewDetailClicked} />
             </Wrapper>
+
+            <Box
+              sx={{
+                position: "absolute",
+                top: 12,
+                left: 12,
+                zIndex: 10,
+                bgcolor: "rgba(255,255,255,0.96)",
+                border: "1px solid #e5e7eb",
+                borderRadius: "8px",
+                boxShadow: "0 4px 12px rgba(15,23,42,0.12)",
+                px: 1.5,
+                py: 1,
+              }}
+            >
+              <Typography variant="caption" sx={{ display: "block", fontWeight: 800, color: "#111827", mb: 0.75 }}>
+                Incident Severity
+              </Typography>
+              <Stack direction="row" spacing={1.5}>
+                {[
+                  { label: "High", color: "#991b1b" },
+                  { label: "Medium", color: "#ea580c" },
+                  { label: "Low", color: "#2563eb" },
+                ].map((item) => (
+                  <Stack key={item.label} direction="row" spacing={0.75} alignItems="center">
+                    <Box
+                      sx={{
+                        width: 10,
+                        height: 10,
+                        borderRadius: "50%",
+                        bgcolor: item.color,
+                        border: "2px solid #ffffff",
+                        boxShadow: `0 0 0 1px ${item.color}`,
+                      }}
+                    />
+                    <Typography variant="caption" sx={{ fontWeight: 700, color: "#374151" }}>
+                      {item.label}
+                    </Typography>
+                  </Stack>
+                ))}
+              </Stack>
+            </Box>
           </Card>
         </Box>
       )}
@@ -365,6 +485,7 @@ const SearchResults = ({ results = [], token, userRoles }) => {
                         height: '100%', 
                         display: 'flex', 
                         flexDirection: 'column',
+                        borderLeft: `4px solid ${sevColor === 'error' ? '#991b1b' : sevColor === 'warning' ? '#d97706' : '#2563eb'}`,
                         '&:hover': {
                           transform: 'translateY(-2px)',
                           boxShadow: '0 6px 16px rgba(37, 99, 235, 0.06)',

@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import dotenv from 'dotenv';
 import express from 'express';
 import cors from 'cors';
 import bcrypt from 'bcrypt';
@@ -18,6 +18,7 @@ const app = express();
 ============================ */
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+dotenv.config({ path: path.join(__dirname, '.env') });
 
 /* ============================
    Database Connection
@@ -64,9 +65,46 @@ app.get("/", (req, res) => {
 });
 
 /* ============================
+   TEMPORARY PUBLIC-SITE PROTECTION
+============================ */
+app.post("/api/public/access", async (req, res) => {
+    const configuredPassword = process.env.PUBLIC_SITE_PASSWORD;
+    if (!configuredPassword) {
+        return res.status(503).json({ error: "Public-site password is not configured on the server" });
+    }
+
+    const submittedPassword = req.body?.password || "";
+    if (!submittedPassword || submittedPassword !== configuredPassword) {
+        return res.status(401).json({ error: "Incorrect password" });
+    }
+
+    const token = jwt.sign(
+        { purpose: "public_site_access" },
+        configuredPassword,
+        { expiresIn: "12h" }
+    );
+
+    res.json({ token });
+});
+
+/* ============================
    PUBLIC REPORTS API
 ============================ */
 app.get("/api/public/reports", async (req, res, next) => {
+    const configuredPassword = process.env.PUBLIC_SITE_PASSWORD;
+    if (configuredPassword) {
+        const authHeader = req.headers.authorization || "";
+        const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : "";
+
+        try {
+            if (!token) throw new Error("Missing public access token");
+            const decoded = jwt.verify(token, configuredPassword);
+            if (decoded.purpose !== "public_site_access") throw new Error("Invalid public access token");
+        } catch (err) {
+            return res.status(401).json({ error: "Public-site access requires password verification" });
+        }
+    }
+
     try {
         const publishedReports = await prisma.reports.findMany({
             where: { 
@@ -392,7 +430,7 @@ if (process.env.USE_IN_MEMORY_API === 'true') {
     // Body: { page, resultsPerPage, filters, sortField, sortDirection }
     app.post("/api/search/reports", requireAuth, (req, res) => {
         try {
-            const { page = 1, resultsPerPage = 10, filters = [], sortField, sortDirection } = req.body || {};
+            const { page = 1, resultsPerPage = 10, filters = [], sortField, sortDirection, includeAllLocations } = req.body || {};
 
             // start from all reports (excluding rejected reports)
             let list = Array.from(reports.values()).filter(r => r.status !== 'rejected');
@@ -449,6 +487,7 @@ if (process.env.USE_IN_MEMORY_API === 'true') {
             // Return results; frontend will map id differently as needed
             return res.json({
                 results,
+                mapResults: list,
                 total,
                 aggregations,
             });

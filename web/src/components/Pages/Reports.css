@@ -20,3 +20,34 @@
     width: 80%;
   }  
 }
+
+.reports {
+  background: #ffffff;
+}
+
+.reports .MuiOutlinedInput-root,
+.reports .MuiInputBase-root {
+  border-radius: 8px;
+}
+
+.reports .MuiCard-root {
+  box-shadow: none;
+}
+
+.reports .search {
+  width: 100%;
+}
+
+.reports .MuiTabs-root {
+  min-height: 44px;
+}
+
+.reports .MuiTab-root {
+  min-height: 44px;
+}
+
+@media (max-width: 900px) {
+  .reports .MuiToolbar-root {
+    align-items: flex-start;
+  }
+}

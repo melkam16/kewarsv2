@@ -106,8 +106,19 @@ function Dashboard() {
   const totalCount = stats?.status?.buckets?.reduce((acc, b) => acc + b.doc_count, 0) || 0;
   const publishedCount = stats?.status?.buckets?.find(b => b.key === 'published')?.doc_count || 0;
   const draftsCount = stats?.status?.buckets?.find(b => b.key === 'draft')?.doc_count || 0;
-  const criticalCount = stats?.severity?.buckets?.find(b => b.key?.toLowerCase() === 'high')?.doc_count || 
+  const criticalCount = stats?.severity?.buckets?.find(b => b.key?.toLowerCase() === 'high')?.doc_count ||
                         stats?.severity?.buckets?.find(b => b.key?.toLowerCase() === 'critical')?.doc_count || 0;
+  const mediumCount = stats?.severity?.buckets?.find(b => b.key?.toLowerCase() === 'medium')?.doc_count || 0;
+  const unprocessedCount = stats?.status?.buckets?.find(b => b.key?.toLowerCase() === 'unprocessed')?.doc_count || 0;
+  const regionCount = stats?.byRegion?.buckets?.filter(b => b.key && b.key !== 'Unknown')?.length || 0;
+  const categoryCount = stats?.categories?.buckets?.filter(b => b.key && b.key !== 'Unknown')?.length || 0;
+  const publicationRate = totalCount > 0 ? Math.round((publishedCount / totalCount) * 100) : 0;
+  const topRegion = [...(stats?.byRegion?.buckets || [])]
+    .filter(b => b.key && b.key !== 'Unknown')
+    .sort((a, b) => (b.doc_count || 0) - (a.doc_count || 0))[0];
+  const topCategory = [...(stats?.categories?.buckets || [])]
+    .filter(b => b.key && b.key !== 'Unknown')
+    .sort((a, b) => (b.doc_count || 0) - (a.doc_count || 0))[0];
 
   // KPI card definitions with humanitarian palette
   const kpiCards = [
@@ -190,6 +201,32 @@ function Dashboard() {
                 <Box sx={{ width: 48, height: 48, borderRadius: '12px', bgcolor: card.iconBg, display: 'flex', alignItems: 'center', justifyContent: 'center', color: card.accentColor }}>
                   {card.icon}
                 </Box>
+              </CardContent>
+            </Card>
+          </Grid>
+        ))}
+      </Grid>
+
+      {/* Operational Insights */}
+      <Grid container spacing={2.5} sx={{ mb: 4 }}>
+        {[
+          { label: "Publication Rate", value: `${publicationRate}%`, detail: `${publishedCount} of ${totalCount} reports published`, color: "#059669" },
+          { label: "Unprocessed Reports", value: unprocessedCount, detail: "Reports awaiting initial review", color: "#ea580c" },
+          { label: "Regional Coverage", value: regionCount, detail: topRegion ? `Highest: ${topRegion.key} (${topRegion.doc_count || 0})` : "No regional data", color: "#2563eb" },
+          { label: "Incident Categories", value: categoryCount, detail: topCategory ? `Top: ${topCategory.key} (${topCategory.doc_count || 0})` : "No category data", color: "#7c3aed" },
+        ].map((item) => (
+          <Grid item xs={12} sm={6} md={3} key={item.label}>
+            <Card sx={{ height: "100%", borderRadius: 3, border: "1px solid #e5e7eb", boxShadow: "0 1px 3px rgba(0,0,0,0.04)" }}>
+              <CardContent sx={{ p: 2.5 }}>
+                <Typography variant="caption" sx={{ color: "#6b7280", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                  {item.label}
+                </Typography>
+                <Typography variant="h5" sx={{ mt: 0.75, mb: 0.5, fontWeight: 800, color: item.color }}>
+                  {item.value}
+                </Typography>
+                <Typography variant="caption" sx={{ color: "#475569", lineHeight: 1.5 }}>
+                  {item.detail}
+                </Typography>
               </CardContent>
             </Card>
           </Grid>
@@ -386,6 +423,68 @@ function Dashboard() {
                   ],
                 }}
               />
+            </CardContent>
+          </Card>
+        </Grid>
+      </Grid>
+
+      {/* Advanced Analysis */}
+      <Grid container spacing={3} sx={{ mt: 0 }}>
+        <Grid item xs={12} md={6}>
+          <Card sx={{ borderRadius: 3, border: "1px solid #e5e7eb", boxShadow: "0 1px 3px rgba(0,0,0,0.04)" }}>
+            <Box sx={{ px: 3, pt: 3, pb: 1 }}>
+              <Typography variant="h6" sx={{ fontWeight: 700, color: "#111827" }}>Incident Categories</Typography>
+              <Typography variant="caption" color="text.secondary">Top recorded incident types</Typography>
+            </Box>
+            <Divider sx={{ mx: 3 }} />
+            <CardContent sx={{ p: 3, pt: 1 }}>
+              <Bar
+                options={{
+                  indexAxis: "y",
+                  responsive: true,
+                  plugins: { legend: { display: false } },
+                  scales: { x: { grid: { color: "rgba(0,0,0,0.04)" } }, y: { grid: { display: false } } },
+                  onClick: (evt, element) => {
+                    if (!element.length) return;
+                    handleChartClick("categories", stats?.categories?.buckets?.[element[0].index]);
+                  },
+                }}
+                data={{
+                  labels: stats?.categories?.buckets?.slice(0, 8).map((b) => b.key) || [],
+                  datasets: [{
+                    label: "Reports",
+                    data: stats?.categories?.buckets?.slice(0, 8).map((b) => b.doc_count) || [],
+                    backgroundColor: "rgba(124,58,237,0.72)",
+                    borderColor: "#7c3aed",
+                    borderWidth: 1,
+                    borderRadius: 4,
+                  }],
+                }}
+              />
+            </CardContent>
+          </Card>
+        </Grid>
+
+        <Grid item xs={12} md={6}>
+          <Card sx={{ borderRadius: 3, border: "1px solid #e5e7eb", boxShadow: "0 1px 3px rgba(0,0,0,0.04)" }}>
+            <Box sx={{ px: 3, pt: 3, pb: 1 }}>
+              <Typography variant="h6" sx={{ fontWeight: 700, color: "#111827" }}>Severity Distribution</Typography>
+              <Typography variant="caption" color="text.secondary">Risk concentration across active reports</Typography>
+            </Box>
+            <Divider sx={{ mx: 3 }} />
+            <CardContent sx={{ p: 3, pt: 1 }}>
+              <Box sx={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 1.5, pt: 1 }}>
+                {[
+                  { label: "High", value: criticalCount, color: "#991b1b", bg: "rgba(153,27,27,0.08)" },
+                  { label: "Medium", value: mediumCount, color: "#ea580c", bg: "rgba(234,88,12,0.08)" },
+                  { label: "Low / Other", value: totalCount - criticalCount - mediumCount, color: "#2563eb", bg: "rgba(37,99,235,0.08)" },
+                ].map((item) => (
+                  <Box key={item.label} sx={{ p: 2, borderRadius: 2, bgcolor: item.bg, border: `1px solid ${item.color}22`, textAlign: "center" }}>
+                    <Typography variant="h4" sx={{ fontWeight: 800, color: item.color }}>{item.value}</Typography>
+                    <Typography variant="caption" sx={{ color: "#475569", fontWeight: 700 }}>{item.label}</Typography>
+                  </Box>
+                ))}
+              </Box>
             </CardContent>
           </Card>
         </Grid>

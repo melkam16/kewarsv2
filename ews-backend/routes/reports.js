@@ -187,11 +187,12 @@ function frontendReportToDbReport(fe) {
 }
 
 // POST /api/search/reports
-router.post("/search/reports", authenticate(), async (req, res) => {
+router.post("/search/reports", authenticate(["analyst", "admin"]), async (req, res) => {
     const {
         page = 1,
         resultsPerPage = 10,
         filters = [],
+        includeAllLocations = false,
     } = req.body;
 
     const offset = (page - 1) * resultsPerPage;
@@ -341,11 +342,22 @@ router.post("/search/reports", authenticate(), async (req, res) => {
             };
         });
 
+        // Keep the map independent from catalog pagination.
+        const mapResults = latestReports.map(r => {
+            const mapped = dbReportToFrontendReport(r);
+            return {
+                ...r,
+                id: r.report_id,
+                data: mapped
+            };
+        });
+
         // -----------------------------
         // FORMAT RESPONSE
         // -----------------------------
         res.json({
             results: mappedResults,
+            mapResults,
             total,
             aggregations: {
                 incidentDateTime: { buckets: toBuckets(aggs.incidentDateTime) },

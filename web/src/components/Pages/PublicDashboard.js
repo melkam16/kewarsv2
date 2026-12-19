@@ -23,7 +23,9 @@ import {
   ListItemText,
   FormControl,
   InputLabel,
-  Select
+  Select,
+  TextField,
+  Alert
 } from '@mui/material';
 import { 
   LocationOn as LocationIcon, 
@@ -416,7 +418,11 @@ const PublicIncidentMap = ({ results, onViewDetails, lang }) => {
     }
   }, [map, results, lang]);
 
-  return <div ref={ref} style={{ width: "100%", height: "100%", borderRadius: "12px" }} />;
+  return (
+    <div style={{ width: "100%", height: "100%", borderRadius: "12px", overflow: "hidden" }}>
+      <div ref={ref} style={{ width: "100%", height: "100%" }} />
+    </div>
+  );
 };
 
 function PublicDashboard() {
@@ -498,7 +504,10 @@ function PublicDashboard() {
   const fetchPublicReports = async () => {
     setLoading(true);
     try {
-      const res = await fetch(`${API_BASE}/public/reports`);
+      const publicToken = sessionStorage.getItem("public_site_access");
+      const res = await fetch(`${API_BASE}/public/reports`, {
+        headers: publicToken ? { Authorization: `Bearer ${publicToken}` } : {}
+      });
       if (res.ok) {
         const data = await res.json();
         setReports(data);
@@ -1252,7 +1261,7 @@ function PublicDashboard() {
                           <Card 
                             onClick={() => setSelectedReport(r)}
                             sx={{ 
-                              border: '1px solid #e5e7eb',
+                              border: '1px solid #e7e9eb',
                               borderLeft: `4px solid ${sevHex}`,
                               cursor: 'pointer',
                               transition: 'all 0.25s cubic-bezier(0.4, 0, 0.2, 1)',
@@ -1508,4 +1517,69 @@ function PublicDashboard() {
   );
 }
 
-export default PublicDashboard;
+function PublicDashboardGate() {
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [checking, setChecking] = useState(false);
+  const [authorized, setAuthorized] = useState(() => Boolean(sessionStorage.getItem("public_site_access")));
+
+  const unlockPublicSite = async (event) => {
+    event.preventDefault();
+    setChecking(true);
+    setError("");
+
+    try {
+      const response = await fetch(`${API_BASE}/public/access`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password })
+      });
+      const data = await response.json();
+
+      if (!response.ok) throw new Error(data.error || "Unable to verify password");
+
+      sessionStorage.setItem("public_site_access", data.token);
+      setAuthorized(true);
+    } catch (err) {
+      setError(err.message || "Incorrect password");
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  if (authorized) return <PublicDashboard />;
+
+  return (
+    <Box sx={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", bgcolor: "#f1f5f9", p: 2 }}>
+      <Paper elevation={0} sx={{ width: "100%", maxWidth: 420, p: 4, borderRadius: 3, border: "1px solid #e2e8f0" }}>
+        <Box sx={{ display: "flex", justifyContent: "center", mb: 2 }}>
+          <Box component="img" src={kewarsLogo} alt="KEWARS" sx={{ width: 72, height: 72, borderRadius: "50%", objectFit: "cover" }} />
+        </Box>
+        <Typography variant="h5" align="center" sx={{ fontWeight: 800, mb: 0.5 }}>
+          Temporary Public Access
+        </Typography>
+        <Typography variant="body2" align="center" color="text.secondary" sx={{ mb: 3 }}>
+          Enter the authorized password to view the public incident dashboard.
+        </Typography>
+        {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+        <Box component="form" onSubmit={unlockPublicSite}>
+          <TextField
+            fullWidth
+            type="password"
+            label="Password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            autoComplete="current-password"
+            required
+            sx={{ mb: 2 }}
+          />
+          <Button fullWidth type="submit" variant="contained" disabled={checking} sx={{ py: 1.2, fontWeight: 700 }}>
+            {checking ? "Verifying..." : "Unlock Public Site"}
+          </Button>
+        </Box>
+      </Paper>
+    </Box>
+  );
+}
+
+export default PublicDashboardGate;
