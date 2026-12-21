@@ -17,6 +17,7 @@ import Account from './components/Pages/Account';
 import AccessDenied from './components/Pages/AccessDenied';
 import IdleTimeoutConfirm from './components/Dialogs/IdleTimeoutConfirm';
 import PublicDashboard from './components/Pages/PublicDashboard';
+import ActivityLog from './components/Pages/ActivityLog';
 
 import Login from './components/Pages/auth/Login';
 import Register from './components/Pages/auth/Register';
@@ -162,6 +163,7 @@ function AppContent() {
   const ProtectedHelp = withProtectedRoute(Help);
   const ProtectedAccount = withProtectedRoute(Account);
   const ProtectedAnalytics = withProtectedRoute(Analytics);
+  const ProtectedActivityLog = withProtectedRoute(ActivityLog);
 
   return (
     <div>
@@ -236,6 +238,12 @@ function AppContent() {
             path="/account"
             element={
               <ProtectedAccount userRoles={userRoles} pathRoles="analyst,admin,user" />
+            }
+          />
+          <Route
+            path="/activity-log"
+            element={
+              <ProtectedActivityLog userRoles={userRoles} pathRoles="analyst,admin" />
             }
           />
           <Route path="/access-denied" element={<AccessDenied />} />

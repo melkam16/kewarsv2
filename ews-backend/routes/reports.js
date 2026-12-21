@@ -193,6 +193,8 @@ router.post("/search/reports", authenticate(["analyst", "admin"]), async (req, r
         resultsPerPage = 10,
         filters = [],
         includeAllLocations = false,
+        sortField = "",
+        sortDirection = "desc",
     } = req.body;
 
     const offset = (page - 1) * resultsPerPage;
@@ -288,6 +290,26 @@ router.post("/search/reports", authenticate(["analyst", "admin"]), async (req, r
             const tA = new Date(a.update_timestamp || 0).getTime();
             const tB = new Date(b.update_timestamp || 0).getTime();
             return tB - tA;
+        });
+
+        // Apply the selected catalog sort before pagination and map generation.
+        latestReports.sort((a, b) => {
+            let fieldA;
+            let fieldB;
+
+            if (sortField === "incident_datetime") {
+                fieldA = new Date(a.incident_date_time || 0).getTime();
+                fieldB = new Date(b.incident_date_time || 0).getTime();
+            } else if (sortField === "created_at" || sortField === "report_date_time") {
+                fieldA = new Date(a.report_date_time || a.update_timestamp || 0).getTime();
+                fieldB = new Date(b.report_date_time || b.update_timestamp || 0).getTime();
+            } else {
+                fieldA = new Date(a.update_timestamp || 0).getTime();
+                fieldB = new Date(b.update_timestamp || 0).getTime();
+            }
+
+            if (sortDirection === "asc") return fieldA - fieldB;
+            return fieldB - fieldA;
         });
 
         const total = latestReports.length;
@@ -392,6 +414,19 @@ router.post("/", authenticate(), async (req, res) => {
             latestVersion: 1,
             reportDateTime: new Date().toISOString()
         });
+
+        if (req.user?.id) {
+            const creator = await prisma.users.findUnique({
+                where: { id: req.user.id },
+                select: { id: true, name: true }
+            });
+            if (creator) {
+                dbData.reporter_name = creator.name;
+                dbData.reporter_sub = creator.id;
+                dbData.analyst_name = creator.name;
+                dbData.analyst_sub = creator.id;
+            }
+        }
 
         const newReport = await prisma.reports.create({
             data: dbData
@@ -695,6 +730,15 @@ router.post("/:id/drafts", authenticate(), async (req, res) => {
             updateTimestamp: new Date().toISOString()
         });
 
+        const actor = req.user?.id
+            ? await prisma.users.findUnique({ where: { id: req.user.id }, select: { id: true, name: true } })
+            : null;
+
+        if (actor) {
+            dbData.analyst_name = actor.name;
+            dbData.analyst_sub = actor.id;
+        }
+
         const draft = await prisma.reports.upsert({
             where: {
                 report_id_revision: {
@@ -751,6 +795,17 @@ router.put("/:id", authenticate(), async (req, res) => {
             latestVersion: newVersion,
             updateTimestamp: new Date().toISOString()
         });
+
+        if (req.user?.id) {
+            const actionActor = await prisma.users.findUnique({
+                where: { id: req.user.id },
+                select: { id: true, name: true }
+            });
+            if (actionActor) {
+                dbData.analyst_name = actionActor.name;
+                dbData.analyst_sub = actionActor.id;
+            }
+        }
 
         // Create the new revision row or update it if it somehow exists
         const updatedReport = await prisma.reports.upsert({

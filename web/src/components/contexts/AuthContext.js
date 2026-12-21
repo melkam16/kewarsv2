@@ -11,7 +11,7 @@ export const AuthProvider = ({ children }) => {
         if (storedToken) {
             try {
                 const decoded = jwtDecode(storedToken);
-                return { sub: decoded.id, name: decoded.name || 'System Admin' };
+                return { sub: decoded.id, name: decoded.name || 'System Administrator' };
             } catch (e) {
                 return null;
             }
@@ -34,7 +34,7 @@ export const AuthProvider = ({ children }) => {
     const login = (newToken) => {
         localStorage.setItem('token', newToken);
         const decoded = jwtDecode(newToken);
-        setUser({ sub: decoded.id, name: decoded.name || 'System Admin' });
+        setUser({ sub: decoded.id, name: decoded.name || 'System Administrator' });
         setUserRoles(decoded.roles || (decoded.role ? [decoded.role] : []));
         setToken(newToken);
     };

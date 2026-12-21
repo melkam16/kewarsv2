@@ -281,7 +281,6 @@ app.post("/api/login", async (req, res, next) => {
             user: {
                 id: user.id,
                 name: user.name,
-                email: user.email,
                 role: user.role,
                 roles
             }
@@ -468,11 +467,24 @@ if (process.env.USE_IN_MEMORY_API === 'true') {
             // simple sorting
             if (sortField) {
                 list.sort((a, b) => {
-                    const va = a[sortField];
-                    const vb = b[sortField];
+                    let va;
+                    let vb;
+                    if (sortField === "incident_datetime") {
+                        va = new Date(a.incidentDateTime || 0).getTime();
+                        vb = new Date(b.incidentDateTime || 0).getTime();
+                    } else if (sortField === "created_at" || sortField === "report_date_time") {
+                        va = new Date(a.reportDateTime || a.updated_at || 0).getTime();
+                        vb = new Date(b.reportDateTime || b.updated_at || 0).getTime();
+                    } else {
+                        va = a[sortField];
+                        vb = b[sortField];
+                    }
                     if (va == null && vb == null) return 0;
                     if (va == null) return 1;
                     if (vb == null) return -1;
+                    if (typeof va === "number" && typeof vb === "number") {
+                        return sortDirection === "desc" ? vb - va : va - vb;
+                    }
                     if (sortDirection === "desc") return va < vb ? 1 : va > vb ? -1 : 0;
                     return va > vb ? 1 : va < vb ? -1 : 0;
                 });

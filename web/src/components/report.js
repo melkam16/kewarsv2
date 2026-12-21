@@ -44,6 +44,7 @@ import ethiopia from './ethiopia.geo.json';
 import config from '../config';
 import { AuthContext } from './contexts/AuthContext';
 import API_BASE from '../api/apiBase';
+import { EthDateTime, EthDateTimeConverter } from '../ethDateTime';
 
 const fullWidth = 12;
 const halfWidth = fullWidth/2;
@@ -55,6 +56,45 @@ const convertUtcIsoToLocal = (dateTime) => {
 const convertDateTimeToIso8601 = (dateTime) => {
   console.log(new Date(dateTime['$d']).toISOString());
   return new Date(dateTime['$d']).toISOString();
+};
+
+const ethMonthNames = [
+  'መስከረም', 'ጥቅምት', 'ኅዳር', 'ታኅሣሥ', 'ጥር', 'የካቲት',
+  'መጋቢት', 'ሚያዝያ', 'ግንቦት', 'ሰኔ', 'ሐምሌ', 'ነሐሴ', 'ጳጉሜን'
+];
+
+const getEthIncidentState = (value) => {
+  if (!value) return { year: 2018, month: 0, day: 1, hour: 6, minute: 0 };
+
+  try {
+    const eth = EthDateTimeConverter.getEthiopianDateTimeFromMillis(new Date(value).getTime());
+    return {
+      year: eth.year,
+      month: eth.month,
+      day: eth.day,
+      hour: eth.isNight ? (eth.hour === 12 ? 18 : eth.hour + 18) % 24 : (eth.hour === 12 ? 6 : eth.hour + 6),
+      minute: eth.minute,
+    };
+  } catch (error) {
+    return { year: 2018, month: 0, day: 1, hour: 6, minute: 0 };
+  }
+};
+
+const ethToGregorianIso = (ethState) => {
+  const hour24 = Number(ethState.hour);
+  const ethHour = hour24 % 12 || 12;
+  const isNight = hour24 < 6 || hour24 >= 18;
+  const ethDateTime = new EthDateTime({
+    year: Number(ethState.year),
+    month: Number(ethState.month),
+    day: Number(ethState.day),
+    hour: ethHour,
+    minute: Number(ethState.minute || 0),
+    second: 0,
+    isNight,
+  });
+
+  return new Date(EthDateTimeConverter.getEpochMillisFromEthDateTime(ethDateTime)).toISOString();
 };
 
 function Report({ report, readOnly, onChange, hideReportDate = false }) {
@@ -308,16 +348,64 @@ function Report({ report, readOnly, onChange, hideReportDate = false }) {
             onChange={fieldChanged} /> 
             <TextField fullWidth name="title" id="title" label="Title" variant="outlined" disabled={readOnly}
             value={report?.title || ''} onChange={fieldChanged}/>
-            <LocalizationProvider dateAdapter={DayjsUtils}>                           
-              <DateTimePicker
-                readOnly={readOnly}
-                fullWidth
-                label="Incident Date and Time"
-                name="incidentDateTime"
-                value={convertUtcIsoToLocal(report.incidentDateTime)}
-                onChange={(newValue) => fieldChanged({ target: { name: 'incidentDateTime', value: convertDateTimeToIso8601(newValue) }})}
-                renderInput={(params) => <TextField fullWidth {...params} />}
-              />
+            {(() => {
+              const eth = getEthIncidentState(report.incidentDateTime);
+              const updateEthDate = (part, value) => {
+                const next = { ...eth, [part]: Number(value) };
+                if (part === 'month' && next.month === 12) {
+                  const daysInPagume = EthDateTimeConverter.isALeapYear(next.year) ? 6 : 5;
+                  if (next.day > daysInPagume) next.day = daysInPagume;
+                }
+                fieldChanged({ target: { name: 'incidentDateTime', value: ethToGregorianIso(next) } });
+              };
+              const maxDay = eth.month === 12
+                ? (EthDateTimeConverter.isALeapYear(eth.year) ? 6 : 5)
+                : 30;
+
+              return (
+                <>
+                  <Typography variant="caption" sx={{ fontWeight: 700, color: '#475569', mt: 0.5 }}>
+                    Incident Date and Time (Ethiopian Calendar)
+                  </Typography>
+                  <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
+                    <TextField
+                      fullWidth type="number" label="Year (EC)" value={eth.year} disabled={readOnly}
+                      inputProps={{ min: 1, max: 9999 }}
+                      onChange={(event) => updateEthDate('year', event.target.value)}
+                    />
+                    <FormControl fullWidth>
+                      <InputLabel>Month</InputLabel>
+                      <Select
+                        label="Month" value={eth.month} disabled={readOnly}
+                        onChange={(event) => updateEthDate('month', event.target.value)}
+                      >
+                        {ethMonthNames.map((name, index) => (
+                          <MenuItem key={name} value={index}>{name}</MenuItem>
+                        ))}
+                      </Select>
+                    </FormControl>
+                    <TextField
+                      fullWidth type="number" label="Day" value={eth.day} disabled={readOnly}
+                      inputProps={{ min: 1, max: maxDay }}
+                      onChange={(event) => updateEthDate('day', Math.min(Math.max(Number(event.target.value), 1), maxDay))}
+                    />
+                  </Stack>
+                  <Stack direction="row" spacing={1}>
+                    <TextField
+                      fullWidth type="number" label="Hour (24-hour)" value={eth.hour} disabled={readOnly}
+                      inputProps={{ min: 0, max: 23 }}
+                      onChange={(event) => updateEthDate('hour', Math.min(Math.max(Number(event.target.value), 0), 23))}
+                    />
+                    <TextField
+                      fullWidth type="number" label="Minute" value={eth.minute} disabled={readOnly}
+                      inputProps={{ min: 0, max: 59 }}
+                      onChange={(event) => updateEthDate('minute', Math.min(Math.max(Number(event.target.value), 0), 59))}
+                    />
+                  </Stack>
+                </>
+              );
+            })()}
+            <LocalizationProvider dateAdapter={DayjsUtils}> 
               {!hideReportDate && <DateTimePicker
                       fullWidth
                       label="Report Date and Time"

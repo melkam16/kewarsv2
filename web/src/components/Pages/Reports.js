@@ -160,6 +160,11 @@ function Reports() {
               ? new Date(r.incident_datetime).toISOString()
               : data.incidentDateTime || r.incidentDateTime || new Date().toISOString(),
           },
+          reportDateTime: {
+            raw: r.report_date_time
+              ? new Date(r.report_date_time).toISOString()
+              : data.reportDateTime || r.reportDateTime || null,
+          },
           incidentGps: { raw: data.incidentGps || r.incidentGps || null },
           hasMedia: { raw: (data.mediaFiles && data.mediaFiles.length > 0) || false },
           combinedReport: { raw: data.combinedReport || false },
@@ -167,7 +172,23 @@ function Reports() {
         };
       };
 
-      const mappedResults = result.results.map(mapSearchRecord);
+      const sortRecords = (records) => {
+        const field = searchState.sortField;
+        const direction = searchState.sortDirection || "desc";
+        if (!field) return records;
+
+        return [...records].sort((a, b) => {
+          const dateA = field === "incident_datetime"
+            ? new Date(a.incidentDateTime?.raw || 0).getTime()
+            : new Date(a.reportDateTime?.raw || a.incidentDateTime?.raw || 0).getTime();
+          const dateB = field === "incident_datetime"
+            ? new Date(b.incidentDateTime?.raw || 0).getTime()
+            : new Date(b.reportDateTime?.raw || b.incidentDateTime?.raw || 0).getTime();
+          return direction === "asc" ? dateA - dateB : dateB - dateA;
+        });
+      };
+
+      const mappedResults = sortRecords(result.results.map(mapSearchRecord));
 
       let completeMapRecords = [];
       try {
@@ -193,7 +214,7 @@ function Reports() {
         completeMapRecords = result.mapResults || [];
       }
 
-      setAllMapResults(completeMapRecords.map(mapSearchRecord));
+      setAllMapResults(sortRecords(completeMapRecords.map(mapSearchRecord)));
 
       const getFacetCount = (field, value) => (
         (result.aggregations?.[field]?.buckets || [])

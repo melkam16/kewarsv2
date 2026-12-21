@@ -24,6 +24,7 @@ import HelpIcon from "@mui/icons-material/Help";
 import LogoutIcon from "@mui/icons-material/Logout";
 import MenuIcon from "@mui/icons-material/Menu";
 import AssessmentIcon from "@mui/icons-material/Assessment";
+import HistoryIcon from "@mui/icons-material/History";
 
 import { AuthContext } from "../contexts/AuthContext";
 import kewarsLogo from "../../assets/logo.png";
@@ -36,6 +37,7 @@ const pages = [
     { name: "Create Report", path: "/reports/create", roles: ["analyst", "admin", "data_entry"], icon: <DescriptionIcon /> },
     { name: "Report Generator", path: "/analytics", roles: ["analyst", "admin"], icon: <AssessmentIcon /> },
     { name: "Users", path: "/users", roles: ["admin"], icon: <PeopleIcon /> },
+    { name: "Activity Log", path: "/activity-log", roles: ["admin", "analyst"], icon: <HistoryIcon /> },
     { name: "Help", path: "/help", roles: ["analyst", "admin"], icon: <HelpIcon /> },
 ];
 
